@@ -13,6 +13,37 @@ use App\Models\text;
 class DisplayApiController extends Controller
 {
     /**
+     * Menerima laporan bahwa sinkronisasi manifest telah selesai.
+     */
+    public function syncComplete(Request $request)
+    {
+        $display = $request->attributes->get('authenticated_display');
+
+        if (!$display) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Identitas Display tidak ditemukan.',
+            ], 401);
+        }
+
+        $validated = $request->validate([
+            'sync_version' => 'required|string|size:64|regex:/^[a-f0-9]{64}$/',
+        ]);
+
+        $display->last_sync_at = now();
+        $display->last_sync_version = $validated['sync_version'];
+        $display->last_error = null;
+        $display->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Laporan sinkronisasi berhasil diterima.',
+            'last_sync_at' => $display->last_sync_at->toIso8601String(),
+            'last_sync_version' => $display->last_sync_version,
+        ]);
+    }
+
+    /**
      * Menerima heartbeat dari PC Display.
      */
     public function heartbeat(Request $request)
@@ -60,6 +91,28 @@ class DisplayApiController extends Controller
     }
 
     /**
+ * Mengirim Active Group terbaru tanpa mengambil seluruh manifest.
+ */
+public function activeGroup(Request $request)
+{
+    $display = $request->attributes->get('authenticated_display');
+
+    if (!$display) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Identitas Display tidak ditemukan.',
+        ], 401);
+    }
+
+    return response()->json([
+        'success' => true,
+        'display_code' => $display->display_code,
+        'active_group_id' => $display->active_group_id,
+        'server_time' => now()->toIso8601String(),
+    ]);
+}
+
+    /**
      * Mengirim manifest playlist dan running text
      * kepada PC Display yang sudah terautentikasi.
      */
@@ -79,9 +132,9 @@ class DisplayApiController extends Controller
         $todayday = (string) $now->dayOfWeekIso;
 
         // Ambil seluruh Group yang tersedia dan tidak dihapus.
-		$availableGroups = \App\Models\group::query()
-   		 ->orderBy('name')
-   		 ->get();
+		$availableGroups = $display->groups()
+            ->orderBy('groups.name')
+            ->get();
 
 		$groupsData = [];
 
@@ -201,8 +254,7 @@ class DisplayApiController extends Controller
         }
 
         // Izinkan Display mengakses media dari seluruh Group aktif.
-        $groupIds = \App\Models\group::query()
-            ->pluck('id');
+        $groupIds = $display->groups()->pluck('groups.id');
 
         $media = \App\Models\source::whereKey($sourceId)
             ->whereIn('group', $groupIds)
@@ -244,9 +296,12 @@ class DisplayApiController extends Controller
             ? 'assets/video/'
             : 'assets/images/';
 
+        $pathSegments = explode('/', $relativePath);
+
         if (
             !str_starts_with($relativePath, $allowedPrefix) ||
-            str_contains($relativePath, '..')
+            in_array('.', $pathSegments, true) ||
+            in_array('..', $pathSegments, true)
         ) {
             return response()->json([
                 'success' => false,

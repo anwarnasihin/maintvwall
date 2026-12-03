@@ -192,8 +192,16 @@ Route::middleware([
         [DisplayMonitoringController::class, 'status']
     )->name('displayMonitoring.status');
 
+    Route::post('/display-monitoring',
+        [DisplayMonitoringController::class, 'store']
+    )->name('displayMonitoring.store');
+
     Route::patch(
         '/display-monitoring/{display}/active-group',
         [DisplayMonitoringController::class, 'changeActiveGroup']
     )->name('displayMonitoring.changeActiveGroup');
+    Route::put(
+        '/display-monitoring/{display}/groups',
+        [DisplayMonitoringController::class, 'updateGroups']
+    )->name('displayMonitoring.updateGroups');
 });

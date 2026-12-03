@@ -200,6 +200,15 @@
 
                     <div>
                         <button type="button"
+                                class="btn btn-success btn-sm mr-1"
+                                id="open-register-display"
+                                data-toggle="modal"
+                                data-target="#registerDisplayModal">
+                            <i class="fas fa-plus mr-1"></i>
+                            Tambah Display
+                        </button>
+
+                        <button type="button"
                                 class="btn btn-primary btn-sm"
                                 id="refresh-monitoring">
                             <i class="fas fa-sync-alt mr-1"></i>
@@ -233,7 +242,135 @@
         </div>
 
     </div>
+    <!-- MODAL TAMBAH DISPLAY -->
+    <div class="modal fade" id="registerDisplayModal" tabindex="-1"
+         role="dialog" aria-labelledby="registerDisplayModalLabel"
+         aria-hidden="true">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+
+                <div class="modal-header">
+                    <h5 class="modal-title" id="registerDisplayModalLabel">
+                        <i class="fas fa-desktop mr-2"></i>
+                        Daftarkan Display Baru
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal"
+                            aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+                <form id="register-display-form">
+                    <div class="modal-body">
+
+                        <div id="register-display-error"
+                             class="alert alert-danger" style="display:none;">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="new-display-name">Nama Display</label>
+                            <input type="text"
+                                   class="form-control"
+                                   id="new-display-name"
+                                   name="display_name"
+                                   maxlength="150"
+                                   placeholder="Contoh: TV Wall Lobby"
+                                   required>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Group yang Ditugaskan</label>
+                            <div id="new-display-groups"
+                                 class="border rounded p-3">
+                                <span class="text-muted">
+                                    Memuat daftar Group...
+                                </span>
+                            </div>
+                            <small class="form-text text-muted">
+                                Pilih satu atau beberapa Group untuk Display ini.
+                            </small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="new-display-active-group">
+                                Active Group
+                            </label>
+                            <select class="form-control"
+                                    id="new-display-active-group"
+                                    name="active_group_id"
+                                    required
+                                    disabled>
+                                <option value="">Pilih Active Group</option>
+                            </select>
+                        </div>
+
+                        <div id="register-display-result"
+                             class="alert alert-success"
+                             style="display:none;">
+                        </div>
+
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary"
+                                data-dismiss="modal">
+                            Batal
+                        </button>
+                        <button type="submit" class="btn btn-primary"
+                                id="submit-register-display">
+                            <i class="fas fa-save mr-1"></i>
+                            Daftarkan Display
+                        </button>
+                    </div>
+                </form>
+
+            </div>
+        </div>
+    </div>
+
 </section>
+
+<!-- MODAL KELOLA GROUP DISPLAY -->
+<div class="modal fade" id="manageDisplayGroupsModal" tabindex="-1"
+     role="dialog" aria-labelledby="manageDisplayGroupsModalLabel"
+     aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="manageDisplayGroupsModalLabel">
+                    <i class="fas fa-layer-group mr-2"></i>
+                    Kelola Group Display
+                </h5>
+                <button type="button" class="close" data-dismiss="modal"
+                        aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form id="manage-display-groups-form">
+                <div class="modal-body">
+                    <div id="manage-display-groups-error"
+                         class="alert alert-danger" style="display:none;"></div>
+                    <p class="text-muted">
+                        Pilih Group yang boleh digunakan oleh Display ini.
+                    </p>
+                    <div id="manage-display-groups-list"
+                         class="border rounded p-3">
+                        Memuat daftar Group...
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary"
+                            data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary"
+                            id="save-display-groups">
+                        <i class="fas fa-save mr-1"></i>
+                        Simpan Perubahan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 @endsection
 
@@ -245,9 +382,253 @@ document.addEventListener('DOMContentLoaded', function () {
     const statusUrl = @json(route('admin.displayMonitoring.status'));
     const changeGroupUrl = @json(url('/admin/display-monitoring'));
     const csrfToken = @json(csrf_token());
+    const updateGroupsUrl = @json(url('/admin/display-monitoring'));
+    const manageGroupsModal = document.getElementById('manageDisplayGroupsModal');
+    const manageGroupsForm = document.getElementById('manage-display-groups-form');
+    const manageGroupsList = document.getElementById('manage-display-groups-list');
+    const manageGroupsError = document.getElementById('manage-display-groups-error');
+    const saveGroupsButton = document.getElementById('save-display-groups');
+    let editingDisplayId = null;
+
     const displayList = document.getElementById('display-list');
     const errorBox = document.getElementById('monitoring-error');
     const errorMessage = document.getElementById('monitoring-error-message');
+    let availableGroupsCache = [];
+    let currentDisplays = [];
+    let registrationSucceeded = false;
+
+
+    const registerForm = document.getElementById('register-display-form');
+    const registerGroups = document.getElementById('new-display-groups');
+    const activeGroupSelect = document.getElementById('new-display-active-group');
+    const registerError = document.getElementById('register-display-error');
+    const registerResult = document.getElementById('register-display-result');
+    const registerButton = document.getElementById('submit-register-display');
+
+    function openManageGroupsModal(displayId) {
+        const display = currentDisplays.find(item =>
+            Number(item.id) === Number(displayId)
+        );
+
+        if (!display) {
+            alert('Data Display tidak ditemukan. Silakan refresh monitoring.');
+            return;
+        }
+
+        editingDisplayId = Number(displayId);
+
+        const assignedIds = (display.groups || []).map(group =>
+            Number(group.id)
+        );
+
+        document.getElementById('manageDisplayGroupsModalLabel').innerHTML =
+            '<i class="fas fa-layer-group mr-2"></i> Kelola Grup - ' +
+            escapeHtml(display.display_name);
+
+        manageGroupsError.style.display = 'none';
+
+        manageGroupsList.innerHTML = availableGroupsCache.map(group => `
+            <div class="custom-control custom-checkbox mb-2">
+                <input type="checkbox"
+                       class="custom-control-input manage-group-checkbox"
+                       id="manage-group-${Number(group.id)}"
+                       value="${Number(group.id)}"
+                       ${(
+                           assignedIds.includes(Number(group.id)) ||
+                           (display.active_group &&
+                            Number(display.active_group.id) === Number(group.id))
+                       ) ? 'checked' : ''}
+                       ${(
+                           display.active_group &&
+                           Number(display.active_group.id) === Number(group.id)
+                       ) ? 'disabled' : ''}>
+                <label class="custom-control-label"
+                       for="manage-group-${Number(group.id)}">
+                    ${escapeHtml(group.name)}
+                    ${display.active_group &&
+                      Number(display.active_group.id) === Number(group.id)
+                        ? '<span class="badge badge-success ml-2">Aktif</span>'
+                        : ''}
+                </label>
+            </div>
+        `).join('') || '<span class="text-muted">Belum ada Group tersedia.</span>';
+
+        $('#manageDisplayGroupsModal').modal('show');
+    }
+
+    function updateActiveGroupOptions() {
+        const selected = Array.from(
+            registerGroups.querySelectorAll('input[name="group_ids[]"]:checked')
+        ).map(input => Number(input.value));
+
+        const previous = activeGroupSelect.value;
+        activeGroupSelect.innerHTML = '<option value="">Pilih Active Group</option>';
+
+        availableGroupsCache.filter(group =>
+            selected.includes(Number(group.id))
+        ).forEach(group => {
+            const option = document.createElement('option');
+            option.value = group.id;
+            option.textContent = group.name;
+            activeGroupSelect.appendChild(option);
+        });
+
+        activeGroupSelect.disabled = selected.length === 0;
+
+        if (selected.includes(Number(previous))) {
+            activeGroupSelect.value = previous;
+        } else if (selected.length === 1) {
+            activeGroupSelect.value = String(selected[0]);
+        }
+    }
+
+    function renderRegistrationGroups() {
+        registerButton.disabled = availableGroupsCache.length === 0;
+
+        if (!availableGroupsCache.length) {
+            registerGroups.textContent = 'Belum ada Group tersedia.';
+            activeGroupSelect.innerHTML = '<option value="">Tidak tersedia</option>';
+            activeGroupSelect.disabled = true;
+            return;
+        }
+
+        registerGroups.innerHTML = availableGroupsCache.map(group => `
+            <div class="custom-control custom-checkbox mb-2">
+                <input type="checkbox"
+                       class="custom-control-input"
+                       id="registration-group-${Number(group.id)}"
+                       name="group_ids[]"
+                       value="${Number(group.id)}">
+                <label class="custom-control-label"
+                       for="registration-group-${Number(group.id)}">
+                    ${escapeHtml(group.name)}
+                </label>
+            </div>
+        `).join('');
+
+        updateActiveGroupOptions();
+    }
+
+    document.getElementById('open-register-display')
+        .addEventListener('click', function () {
+            registerForm.reset();
+            registrationSucceeded = false;
+            registerError.style.display = 'none';
+            registerResult.style.display = 'none';
+            registerButton.disabled = false;
+            renderRegistrationGroups();
+        });
+
+    registerGroups.addEventListener('change', updateActiveGroupOptions);
+
+    registerForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+
+        registerError.style.display = 'none';
+        registerResult.style.display = 'none';
+
+        const groupIds = Array.from(
+            registerGroups.querySelectorAll('input[name="group_ids[]"]:checked')
+        ).map(input => Number(input.value));
+
+        const displayName = document.getElementById('new-display-name')
+            .value.trim();
+
+        const activeGroupId = Number(activeGroupSelect.value);
+
+        if (!displayName || !groupIds.length ||
+            !groupIds.includes(activeGroupId)) {
+            registerError.textContent =
+                'Isi nama Display, pilih Group, dan tentukan Active Group.';
+            registerError.style.display = 'block';
+            return;
+        }
+
+        registerButton.disabled = true;
+        registerButton.textContent = 'Mendaftarkan...';
+
+        try {
+            const response = await fetch(changeGroupUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({
+                    display_name: displayName,
+                    group_ids: groupIds,
+                    active_group_id: activeGroupId
+                })
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                const errors = result.errors
+                    ? Object.values(result.errors).flat().join(' ')
+                    : '';
+
+                throw new Error(
+                    (result.message || 'Pendaftaran gagal.') + ' ' + errors
+                );
+            }
+
+            if (!result.display?.display_code || !result.api_token) {
+                throw new Error('Respons server tidak memuat Display Code atau API Token.');
+            }
+
+            registrationSucceeded = true;
+
+            registerResult.innerHTML = `
+                <h6 class="font-weight-bold">Display berhasil didaftarkan!</h6>
+                <p class="mb-1">Nama: ${escapeHtml(result.display.display_name)}</p>
+                <p class="mb-2">Display Code:
+                    <code>${escapeHtml(result.display.display_code)}</code>
+                </p>
+                <label>API Token (simpan sekarang):</label>
+                <input type="text" class="form-control"
+                       id="new-display-api-token"
+                       value="${escapeHtml(result.api_token)}" readonly>
+                <button type="button" class="btn btn-outline-primary btn-sm mt-2"
+                        id="copy-display-token">Salin API Token</button>
+                <div class="alert alert-warning mt-3 mb-0">
+                    API Token hanya ditampilkan sekali. Simpan dengan aman.
+                </div>
+            `;
+
+            registerResult.style.display = 'block';
+
+            document.getElementById('copy-display-token')
+                .addEventListener('click', async function () {
+                    const token = document.getElementById('new-display-api-token');
+                    token.select();
+
+                    try {
+                        if (navigator.clipboard && window.isSecureContext) {
+                            await navigator.clipboard.writeText(token.value);
+                        } else if (!document.execCommand('copy')) {
+                            throw new Error('Salin manual.');
+                        }
+                        alert('API Token berhasil disalin.');
+                    } catch (error) {
+                        alert('Silakan salin API Token secara manual.');
+                    }
+                });
+
+            await loadMonitoring();
+
+        } catch (error) {
+            registerError.textContent = error.message;
+            registerError.style.display = 'block';
+        } finally {
+            registerButton.disabled = registrationSucceeded;
+            registerButton.innerHTML =
+                '<i class="fas fa-save mr-1"></i> Daftarkan Display';
+        }
+    });
 
     function escapeHtml(value) {
         return String(value ?? '').replace(/[&<>"']/g, function (char) {
@@ -291,6 +672,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderDisplays(displays, availableGroups) {
 
+        currentDisplays = displays || [];
+        availableGroupsCache = availableGroups || [];
+
         if (!displays.length) {
             displayList.innerHTML = `
                 <div class="col-12 text-center text-muted py-4">
@@ -320,7 +704,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? escapeHtml(activeGroup.name)
                 : 'Belum dipilih';
 
-            const groupOptions = availableGroups.map(group => `
+            const groupOptions = assignedGroups.map(group => `
                 <option
                     value="${Number(group.id)}"
                     ${activeGroup && Number(activeGroup.id) === Number(group.id) ? 'selected' : ''}
@@ -380,7 +764,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             </div>
 
 
-                            ${availableGroups.length > 0 ? `
+                            ${assignedGroups.length > 0 ? `
                                 <div class="group-switcher">
                                     <label for="group-select-${Number(display.id)}">
                                         PILIH GROUP BARU
@@ -411,6 +795,15 @@ document.addEventListener('DOMContentLoaded', function () {
                                     Belum ada Group yang tersedia.
                                 </div>
                             `}
+
+                            <button
+                                type="button"
+                                class="btn btn-outline-primary btn-sm btn-block mb-3 manage-groups-btn"
+                                data-display-id="${Number(display.id)}"
+                            >
+                                <i class="fas fa-layer-group mr-1"></i>
+                                Kelola Grup
+                            </button>
 
                             <div>
                                 <i class="fas fa-heartbeat mr-2"></i>
@@ -565,13 +958,91 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('refresh-monitoring')
             .addEventListener('click', loadMonitoring);
 
+        manageGroupsForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+
+            if (!editingDisplayId) return;
+
+            const selectedGroupIds = Array.from(
+                manageGroupsForm.querySelectorAll(
+                    '.manage-group-checkbox:checked'
+                )
+            ).map(input => Number(input.value));
+
+            if (selectedGroupIds.length === 0) {
+                manageGroupsError.textContent =
+                    'Pilih minimal satu Group untuk Display ini.';
+                manageGroupsError.style.display = 'block';
+                return;
+            }
+
+            saveGroupsButton.disabled = true;
+            saveGroupsButton.innerHTML = 'Menyimpan...';
+            manageGroupsError.style.display = 'none';
+
+            try {
+                const response = await fetch(
+                    `${updateGroupsUrl}/${editingDisplayId}/groups`,
+                    {
+                        method: 'PUT',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            group_ids: selectedGroupIds
+                        })
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(
+                        result.message || 'Gagal memperbarui penugasan Group.'
+                    );
+                }
+
+                $('#manageDisplayGroupsModal').modal('hide');
+
+                alert(result.message || 'Penugasan Group berhasil diperbarui.');
+
+                await loadMonitoring();
+
+            } catch (error) {
+                manageGroupsError.textContent =
+                    error.message || 'Terjadi kesalahan saat menyimpan Group.';
+                manageGroupsError.style.display = 'block';
+
+            } finally {
+                saveGroupsButton.disabled = false;
+                saveGroupsButton.innerHTML =
+                    '<i class="fas fa-save mr-1"></i> Simpan Perubahan';
+            }
+        });
+
         displayList.addEventListener('click', function (event) {
 
-            const button = event.target.closest('.change-group-btn');
+            const manageButton = event.target.closest('.manage-groups-btn');
 
-            if (!button) return;
+            if (manageButton) {
+                const displayId = Number(manageButton.dataset.displayId);
 
-            const displayId = Number(button.dataset.displayId);
+                if (displayId) {
+                    openManageGroupsModal(displayId);
+                }
+
+                return;
+            }
+
+            const changeButton = event.target.closest('.change-group-btn');
+
+            if (!changeButton) return;
+
+            const displayId = Number(changeButton.dataset.displayId);
 
             if (!displayId) return;
 
