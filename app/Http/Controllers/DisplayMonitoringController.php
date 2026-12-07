@@ -264,4 +264,39 @@ class DisplayMonitoringController extends Controller
 
         return response()->json($result, $result['success'] ? 200 : 422);
     }
+
+    /**
+     * Memperbarui nama Display tanpa mengganti API Token.
+     */
+    public function update(Request $request, Display $display)
+    {
+        $validated = $request->validate([
+            'display_name' => 'required|string|max:150',
+        ]);
+
+        $display->display_name = $validated['display_name'];
+        $display->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Nama Display berhasil diperbarui.',
+        ]);
+    }
+
+    /**
+     * Menghapus Display dan seluruh relasi Group-nya.
+     */
+    public function destroy(Display $display)
+    {
+        DB::transaction(function () use ($display) {
+            $display->groups()->detach();
+            $display->delete();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Display berhasil dihapus. Token lama tidak berlaku lagi.',
+        ]);
+    }
+
 }

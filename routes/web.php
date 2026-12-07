@@ -196,6 +196,14 @@ Route::middleware([
         [DisplayMonitoringController::class, 'store']
     )->name('displayMonitoring.store');
 
+    Route::put('/display-monitoring/{display}',
+        [DisplayMonitoringController::class, 'update']
+    )->name('displayMonitoring.update');
+
+    Route::delete('/display-monitoring/{display}',
+        [DisplayMonitoringController::class, 'destroy']
+    )->name('displayMonitoring.destroy');
+
     Route::patch(
         '/display-monitoring/{display}/active-group',
         [DisplayMonitoringController::class, 'changeActiveGroup']
@@ -205,3 +213,4 @@ Route::middleware([
         [DisplayMonitoringController::class, 'updateGroups']
     )->name('displayMonitoring.updateGroups');
 });
+Route::view('/online-player', 'online-player')->name('online-player');

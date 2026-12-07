@@ -805,6 +805,20 @@ document.addEventListener('DOMContentLoaded', function () {
                                 Kelola Grup
                             </button>
 
+                            <div class="d-flex mb-3">
+                                <button type="button"
+                                    class="btn btn-outline-warning btn-sm flex-fill mr-2 edit-display-btn"
+                                    data-display-id="${Number(display.id)}">
+                                    <i class="fas fa-edit mr-1"></i> Edit Nama
+                                </button>
+                                <button type="button"
+                                    class="btn btn-outline-danger btn-sm flex-fill delete-display-btn"
+                                    data-display-id="${Number(display.id)}"
+                                    data-display-name="${escapeHtml(display.display_name)}">
+                                    <i class="fas fa-trash mr-1"></i> Hapus
+                                </button>
+                            </div>
+
                             <div>
                                 <i class="fas fa-heartbeat mr-2"></i>
                                 Last Heartbeat:
@@ -1024,7 +1038,76 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
-        displayList.addEventListener('click', function (event) {
+        displayList.addEventListener('click', async function (event) {
+
+            const editButton = event.target.closest('.edit-display-btn');
+            if (editButton) {
+                const displayId = Number(editButton.dataset.displayId);
+                const display = currentDisplays.find(item => Number(item.id) === displayId);
+                if (!display) return;
+
+                const newName = prompt('Masukkan nama Display:', display.display_name);
+                if (newName === null) return;
+                if (!newName.trim()) {
+                    alert('Nama Display tidak boleh kosong.');
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`${changeGroupUrl}/${displayId}`, {
+                        method: 'PUT',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({display_name: newName.trim()})
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success) {
+                        throw new Error(result.message || 'Gagal mengubah nama Display.');
+                    }
+                    alert(result.message);
+                    await loadMonitoring();
+                } catch (error) {
+                    alert(error.message || 'Terjadi kesalahan.');
+                }
+                return;
+            }
+
+            const deleteButton = event.target.closest('.delete-display-btn');
+            if (deleteButton) {
+                const displayId = Number(deleteButton.dataset.displayId);
+                const displayName = deleteButton.dataset.displayName || 'Display ini';
+
+                if (!confirm(
+                    `Yakin ingin menghapus ${displayName}?\n\n` +
+                    'Perangkat ini akan kehilangan akses ke API. Tindakan ini tidak dapat dibatalkan.'
+                )) return;
+
+                try {
+                    const response = await fetch(`${changeGroupUrl}/${displayId}`, {
+                        method: 'DELETE',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success) {
+                        throw new Error(result.message || 'Gagal menghapus Display.');
+                    }
+                    alert(result.message);
+                    await loadMonitoring();
+                } catch (error) {
+                    alert(error.message || 'Terjadi kesalahan.');
+                }
+                return;
+            }
 
             const manageButton = event.target.closest('.manage-groups-btn');
 
